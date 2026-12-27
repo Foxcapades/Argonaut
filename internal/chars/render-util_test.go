@@ -218,3 +218,24 @@ func (f *FailingWriter) Write(p []byte) (n int, err error) {
 		return 0, errors.New("fake error")
 	}
 }
+
+func TestDescriptionFormatter_Indentation(t *testing.T) {
+	for _, tc := range []struct{ input, want string }{
+		{"  Fields:\n  name*\n  type", ">   Fields:\n>   name*\n>   type"},
+		{"Fields:\n\n  name*  text", "> Fields:\n\n>   name*\n> text"},
+		{"  a b\n  \n  c  ", ">   a b\n\n>   c"},
+		{"   ", ""},
+		{"  \nitem", "> item"},
+		{"        ab", ">         ab"},
+		{"list:\r\n  item\r", "> list:\n>   item"},
+	} {
+		var out strings.Builder
+		writer := bufio.NewWriter(&out)
+		formatter := chars.NewDescriptionFormatter("> ", 12, writer)
+		util.Must(formatter.Format(tc.input))
+		util.Must(writer.Flush())
+		if got := out.String(); got != tc.want {
+			t.Errorf("Format(%q) = %q, want %q", tc.input, got, tc.want)
+		}
+	}
+}

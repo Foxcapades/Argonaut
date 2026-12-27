@@ -201,7 +201,7 @@ func (this *DescriptionFormatter) BreakFormatTypeWord(last, current *segment) er
 		*last = *current
 		return this.BreakFormatSplitWord(current.Data)
 
-	case segmentTypeLineBreak:
+	case segmentTypeLineBreak, segmentTypeStart:
 		// If there were 2 or more line breaks, write out another one, but eat the
 		// rest.
 		if this.consecutiveLineFeeds > 1 {
@@ -210,25 +210,24 @@ func (this *DescriptionFormatter) BreakFormatTypeWord(last, current *segment) er
 			}
 		}
 
-		// Write out the line break.
-		if err := this.breakLine(); err != nil {
-			return err
+		if last.Type == segmentTypeLineBreak {
+			if err := this.writeLineFeed(); err != nil {
+				return err
+			}
+			this.consecutiveLineFeeds = 0
 		}
 
-		this.consecutiveLineFeeds = 0
-
-		*last = *current
-
-		return this.BreakFormatSplitWord(current.Data)
-
-	case segmentTypeStart:
 		if err := this.writePadding(); err != nil {
 			return err
 		}
 
+		// Count indentation as part of the first word for line wrapping.
+		word := current.Data
+		if len(last.Data) < this.maxLineWidth {
+			word = last.Data + word
+		}
 		*last = *current
-
-		return this.BreakFormatSplitWord(current.Data)
+		return this.BreakFormatSplitWord(word)
 
 	default:
 		panic(fmt.Errorf("illegal state: unexpected segment type %s", last.Type))
@@ -237,20 +236,11 @@ func (this *DescriptionFormatter) BreakFormatTypeWord(last, current *segment) er
 
 func (this *DescriptionFormatter) BreakFormatTypeBreak(last, current *segment) error {
 	switch last.Type {
-	// If the previous segment was the initial state, then we are going to
-	// silently ignore this segment because we eat leading spaces.
-	case segmentTypeStart:
-		// Do nothing
-
-	// If the previous segment was a word, then store this segment off as the last
-	// segment.
+	case segmentTypeStart, segmentTypeLineBreak:
+		// Defer indentation until a word follows so blank lines stay empty.
+		last.Data = current.Data
 	case segmentTypeWord:
 		*last = *current
-
-	// If the previous segment was a break, we are going to silently ignore this
-	// segment because we eat leading spaces.
-	case segmentTypeLineBreak:
-		this.consecutiveLineFeeds = 0
 
 	default:
 		panic(fmt.Errorf("illegal state: unexpected segment type %s", last.Type))
@@ -262,18 +252,11 @@ func (this *DescriptionFormatter) BreakFormatTypeBreak(last, current *segment) e
 func (this *DescriptionFormatter) BreakFormatTypeLineBreak(last, current *segment) error {
 	switch last.Type {
 	case segmentTypeStart:
-		// eat the line break
+		// Ignore leading blank lines, including any indentation.
+		last.Data = ""
 
-	case segmentTypeWord:
-		*last = *current
-		this.consecutiveLineFeeds++
-
-	case segmentTypeBreak:
-		*last = *current
-		this.consecutiveLineFeeds++
-
-	case segmentTypeLineBreak:
-		*last = *current
+	case segmentTypeWord, segmentTypeBreak, segmentTypeLineBreak:
+		*last = segment{Type: segmentTypeLineBreak}
 		this.consecutiveLineFeeds++
 
 	default:
@@ -467,7 +450,7 @@ func (b *breakScanner) next() segment {
 	// If the next character is a CR...
 	if b.text[b.pos] == CharCR {
 		// and there is a following LF...
-		if b.hasNext() && b.text[b.pos+1] == CharLF {
+		if b.pos+1 < len(b.text) && b.text[b.pos+1] == CharLF {
 			// bump up the pos by 2
 			b.pos += 2
 		} else {
@@ -475,7 +458,7 @@ func (b *breakScanner) next() segment {
 			b.pos++
 		}
 
-		return segment{segmentTypeBreak, StrLF}
+		return segment{segmentTypeLineBreak, StrLF}
 	}
 
 	// If the next character is an LF
