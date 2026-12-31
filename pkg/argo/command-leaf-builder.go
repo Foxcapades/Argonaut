@@ -50,7 +50,8 @@ type CommandLeafBuilder interface {
 	// WithCallback sets a callback on the CommandLeaf to be built that will be
 	// executed when the command leaf is used, after any tree or branch callbacks
 	// that were set on parent nodes.
-	WithCallback(cb CommandLeafCallback) CommandLeafBuilder
+	// It accepts func(), func(CommandLeaf), or nil to clear the callback.
+	WithCallback(cb any) CommandLeafBuilder
 
 	// WithArgument adds a positional argument to the CommandLeaf being built.
 	WithArgument(argument ArgumentBuilder) CommandLeafBuilder
@@ -84,7 +85,7 @@ type commandLeafBuilder struct {
 	aliases     []string
 	arguments   []ArgumentBuilder
 	flagGroups  []FlagGroupBuilder
-	callback    CommandLeafCallback
+	callback    any
 }
 
 // PUBLIC API //////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -119,7 +120,7 @@ func (l *commandLeafBuilder) WithUnmappedLabel(label string) CommandLeafBuilder 
 	return l
 }
 
-func (l *commandLeafBuilder) WithCallback(cb CommandLeafCallback) CommandLeafBuilder {
+func (l *commandLeafBuilder) WithCallback(cb any) CommandLeafBuilder {
 	l.callback = cb
 	return l
 }
@@ -145,6 +146,7 @@ func (l commandLeafBuilder) getAliases() []string {
 
 func (l *commandLeafBuilder) Build(ctx *WarningContext) (CommandLeaf, error) {
 	errs := newMultiError()
+	callback := buildCallback[CommandLeaf](l.callback, errs)
 
 	// Ensure the group name is not blank
 	if err := chars.ValidateCommandNodeName(l.name); err != nil {
@@ -244,7 +246,7 @@ func (l *commandLeafBuilder) Build(ctx *WarningContext) (CommandLeaf, error) {
 	leaf.desc = l.description
 	leaf.aliases = l.aliases
 	leaf.parent = l.parentNode
-	leaf.callback = l.callback
+	leaf.callback = callback
 	leaf.uLabel = l.umapLabel
 
 	return leaf, nil

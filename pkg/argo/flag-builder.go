@@ -69,7 +69,8 @@ type FlagBuilder interface {
 	// priority values executing before lower priority values.  For flags that
 	// have the same priority, the callbacks will be called in the order the flags
 	// appeared in the CLI call.
-	WithCallback(fn FlagCallback) FlagBuilder
+	// It accepts func(), func(Flag), or nil to clear the callback.
+	WithCallback(fn any) FlagBuilder
 
 	// WithArgument attaches the given argument to the Flag being built.
 	//
@@ -118,7 +119,7 @@ type flagBuilder struct {
 	isHelp bool
 	long   string
 	desc   string
-	onHit  FlagCallback
+	onHit  any
 	arg    ArgumentBuilder
 }
 
@@ -153,7 +154,7 @@ func (b *flagBuilder) WithDescription(desc string) FlagBuilder {
 	return b
 }
 
-func (b *flagBuilder) WithCallback(fn func(Flag)) FlagBuilder {
+func (b *flagBuilder) WithCallback(fn any) FlagBuilder {
 	b.onHit = fn
 	return b
 }
@@ -195,6 +196,7 @@ func (b *flagBuilder) setIsHelpFlag() FlagBuilder {
 
 func (b *flagBuilder) Build(ctx *WarningContext) (Flag, error) {
 	errs := newMultiError()
+	callback := buildCallback[Flag](b.onHit, errs)
 
 	if b.short > 0 {
 		if err := validateShortForm(b.short); err != nil {
@@ -247,7 +249,7 @@ func (b *flagBuilder) Build(ctx *WarningContext) (Flag, error) {
 		long:     b.long,
 		desc:     b.desc,
 		isHelp:   b.isHelp,
-		callback: b.onHit,
+		callback: callback,
 	}, nil
 }
 

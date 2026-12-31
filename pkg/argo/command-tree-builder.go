@@ -42,7 +42,8 @@ type CommandTreeBuilder interface {
 	// If set, this callback will be executed on parsing success.  Each level of
 	// a command tree may have a callback.  The callbacks are called in the order
 	// the command segments appear in the CLI call.
-	WithCallback(cb CommandTreeCallback) CommandTreeBuilder
+	// It accepts func(), func(CommandTree), or nil to clear the callback.
+	WithCallback(cb any) CommandTreeBuilder
 
 	// WithHelpDisabled disables the automatic `-h` and `--help` flags for
 	// rendering help text.
@@ -114,7 +115,7 @@ type commandTreeBuilder struct {
 	helpDisabled  bool
 	commandGroups []CommandGroupBuilder
 	flagGroups    []FlagGroupBuilder
-	callback      CommandTreeCallback
+	callback      any
 
 	onIncompleteHandler OnIncompleteHandler
 }
@@ -124,7 +125,7 @@ func (t *commandTreeBuilder) WithDescription(desc string) CommandTreeBuilder {
 	return t
 }
 
-func (t *commandTreeBuilder) WithCallback(cb CommandTreeCallback) CommandTreeBuilder {
+func (t *commandTreeBuilder) WithCallback(cb any) CommandTreeBuilder {
 	t.callback = cb
 	return t
 }
@@ -198,6 +199,7 @@ func (t *commandTreeBuilder) hasSubCommands() bool {
 
 func (t *commandTreeBuilder) Build(warnings *WarningContext) (CommandTree, error) {
 	errs := newMultiError()
+	callback := buildCallback[CommandTree](t.callback, errs)
 
 	tree := new(commandTree)
 
@@ -268,7 +270,7 @@ func (t *commandTreeBuilder) Build(warnings *WarningContext) (CommandTree, error
 	tree.description = t.desc
 	tree.flagGroups = flagGroups
 	tree.commandGroups = commandGroups
-	tree.callback = t.callback
+	tree.callback = callback
 	tree.onIncompleteHandler = util.IfElse(t.onIncompleteHandler == nil, defaultOnIncompleteHandler, t.onIncompleteHandler)
 
 	return tree, nil
