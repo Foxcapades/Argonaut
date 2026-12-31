@@ -79,7 +79,8 @@ type CommandBranchBuilder interface {
 	// rendered help text.
 	WithFlagGroup(flagGroup FlagGroupBuilder) CommandBranchBuilder
 
-	WithCallback(cb CommandBranchCallback) CommandBranchBuilder
+	// WithCallback accepts func(), func(CommandBranch), or nil to clear the callback.
+	WithCallback(cb any) CommandBranchBuilder
 
 	// OnIncomplete sets the incomplete command handler.
 	//
@@ -109,7 +110,7 @@ type commandBranchBuilder struct {
 	flagGroups   []FlagGroupBuilder
 	aliases      []string
 	parentNode   CommandParent
-	callback     CommandBranchCallback
+	callback     any
 
 	onIncompleteHandler OnIncompleteHandler
 }
@@ -136,7 +137,7 @@ func (c *commandBranchBuilder) WithDescription(desc string) CommandBranchBuilder
 	return c
 }
 
-func (c *commandBranchBuilder) WithCallback(cb CommandBranchCallback) CommandBranchBuilder {
+func (c *commandBranchBuilder) WithCallback(cb any) CommandBranchBuilder {
 	c.callback = cb
 	return c
 }
@@ -178,6 +179,7 @@ func (c *commandBranchBuilder) OnIncomplete(handler OnIncompleteHandler) Command
 
 func (c *commandBranchBuilder) Build(ctx *WarningContext) (CommandBranch, error) {
 	errs := newMultiError()
+	callback := buildCallback[CommandBranch](c.callback, errs)
 
 	// Ensure name is not blank
 	if err := chars.ValidateCommandNodeName(c.name); err != nil {
@@ -308,7 +310,7 @@ func (c *commandBranchBuilder) Build(ctx *WarningContext) (CommandBranch, error)
 	out.commandGroups = commandGroups
 	out.parent = c.parentNode
 	out.aliases = c.aliases
-	out.callback = c.callback
+	out.callback = callback
 	out.onIncompleteHandler = util.IfElse(c.onIncompleteHandler != nil, c.onIncompleteHandler, nil)
 
 	return out, nil

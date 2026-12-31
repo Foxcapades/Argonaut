@@ -62,7 +62,8 @@ type CommandBuilder interface {
 
 	// WithCallback sets a callback function that will be executed immediately
 	// after CLI parsing has completed successfully.
-	WithCallback(cb CommandCallback) CommandBuilder
+	// It accepts func(), func(Command), or nil to clear the callback.
+	WithCallback(cb any) CommandBuilder
 
 	Build(ctx *WarningContext) (Command, error)
 
@@ -88,7 +89,7 @@ type commandBuilder struct {
 	flagGroups  []FlagGroupBuilder
 	arguments   []ArgumentBuilder
 	disableHelp bool
-	callback    CommandCallback
+	callback    any
 }
 
 func (b *commandBuilder) WithDescription(desc string) CommandBuilder {
@@ -121,7 +122,7 @@ func (b *commandBuilder) WithArgument(arg ArgumentBuilder) CommandBuilder {
 	return b
 }
 
-func (b *commandBuilder) WithCallback(cb CommandCallback) CommandBuilder {
+func (b *commandBuilder) WithCallback(cb any) CommandBuilder {
 	b.callback = cb
 	return b
 }
@@ -145,6 +146,7 @@ func (b commandBuilder) MustParse(args []string) Command {
 
 func (b commandBuilder) Build(ctx *WarningContext) (Command, error) {
 	errs := newMultiError()
+	callback := buildCallback[Command](b.callback, errs)
 	com := new(command)
 
 	com.warnings = ctx
@@ -220,7 +222,7 @@ func (b commandBuilder) Build(ctx *WarningContext) (Command, error) {
 
 	com.description = b.description
 	com.unmappedLabel = b.unmapLabel
-	com.callback = b.callback
+	com.callback = callback
 
 	return com, nil
 }
